@@ -113,6 +113,18 @@ function makePhaseSignal(
 	};
 }
 
+/**
+ * Build the run id for a phase execution. Both the phase name and the audit id
+ * are sanitized: lite mode names member phases like `Q3:H1`, and a colon is
+ * invalid in a directory name on Windows, where run ids become paths
+ * (`piolium/tmp/piolium/runs/<runId>`). Without sanitizing `phaseName`, the
+ * mkdir fails with ENOENT and every Q3 PoC phase dies on Windows.
+ */
+export function buildRunId(phaseName: string, auditId: string, attempt: number): string {
+	const sanitize = (value: string) => value.replace(/[:.]/g, "-");
+	return `${sanitize(phaseName.toLowerCase())}-${sanitize(auditId)}-a${attempt}-${randomUUID().slice(0, 8)}`;
+}
+
 export async function runAgentPhase(opts: RunAgentPhaseOptions): Promise<void> {
 	const { cwd, audit, phaseName, statusKey, statusLabel, agent, ui, gate, mode } = opts;
 	if (audit.phases[phaseName]?.status === "complete" && gate()) return;
@@ -146,7 +158,7 @@ export async function runAgentPhase(opts: RunAgentPhaseOptions): Promise<void> {
 				...(attempt > 1 ? { error: `Retry attempt ${attempt}/${maxAttempts} running.` } : {}),
 			});
 
-			const runId = `${phaseName.toLowerCase()}-${audit.audit_id.replace(/[:.]/g, "-")}-a${attempt}-${randomUUID().slice(0, 8)}`;
+			const runId = buildRunId(phaseName, audit.audit_id, attempt);
 			const phaseSignal = makePhaseSignal(opts.signal, opts.timeoutMs, phaseName);
 			const heartbeat = createPhaseHeartbeatTracker({
 				phase: phaseName,
